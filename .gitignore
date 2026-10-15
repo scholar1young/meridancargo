@@ -1,0 +1,23 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+.next/
+out/
+
+# Private uploaded documents
+storage/uploads/
+
+# Logs and local OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Generated TypeScript cache
+*.tsbuildinfo
+
+# Local inspection utility; not required by package scripts
+inspect-company.cjs
