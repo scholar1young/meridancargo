@@ -150,7 +150,7 @@ async function seedCatalog() {
     loc("office", "Lagos Office", "Africa", "Nigeria", "Lagos", "Plot 12, Airport Road, Ikeja", "+234 1 555 0320"),
     loc("pickup_point", "Johannesburg Service Point", "Africa", "South Africa", "Johannesburg", "OR Tambo Cargo Precinct, Kempton Park", "+27 11 555 0340"),
     loc("service_area", "Sydney Delivery Area", "Asia Pacific", "Australia", "Sydney", "Greater Sydney metropolitan area", "+61 2 5555 0360"),
-  ]);
+  ]).onConflictDoNothing();
 
   await db.insert(t.faqs).values([
     { category: "Tracking", question: "How do I track my shipment?", answer: "Enter your MER tracking number (e.g. MER-2026-XXXXXXXX) on the Track Shipment page. No account is required." },
@@ -163,12 +163,12 @@ async function seedCatalog() {
     { category: "Payments", question: "What payment methods do you accept?", answer: "We currently accept bank transfer for all invoices. Additional payment methods are being introduced." },
     { category: "Shipping", question: "Do you offer insurance?", answer: "Yes. Cargo insurance can be added to any shipment based on its declared value." },
     { category: "Shipping", question: "What happens if my shipment is delayed?", answer: "You'll see an 'Exception / Delayed' status on the tracking page with details, and our team will proactively contact account customers." },
-  ].map((f, i) => ({ ...f, sortOrder: i })));
+  ].map((f, i) => ({ ...f, sortOrder: i }))).onConflictDoNothing();
 
   await db.insert(t.testimonials).values([
     { name: "Hannah Kruger", role: "Supply Chain Director", company: "Nordvik Industrial", quote: "Meridian moved 340 containers for us last year without a single missed cut-off. Their customs team is the best we've worked with.", sortOrder: 0 },
     { name: "Rahul Mehta", role: "Founder", company: "Saffron & Silk", quote: "As a growing e-commerce brand, we needed a partner who could scale with us. Door-to-door DDP from Mumbai to Europe has been flawless.", sortOrder: 1 },
     { name: "Carla Mendes", role: "Logistics Manager", company: "Andes Medical", quote: "Temperature-sensitive air freight is unforgiving. Meridian's tracking and proactive updates give us total confidence.", sortOrder: 2 },
     { name: "James O'Connor", role: "Operations Lead", company: "Harbourline Retail", quote: "The customer portal gives our team complete visibility of shipments, invoices and documents in one place.", sortOrder: 3 },
-  ]);
+  ]).onConflictDoNothing();
 }

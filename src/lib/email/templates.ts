@@ -11,8 +11,8 @@ export type EmailTemplate =
   | "password_reset"
   | "account_activation"
   | "support_message"
-  | "contact_received";
-
+  | "contact_received"
+  | "contact_reply";
 type Data = Record<string, string | number | null | undefined>;
 
 const esc = (v: unknown) =>
@@ -99,5 +99,16 @@ export function renderTemplate(template: EmailTemplate, d: Data): { subject: str
         subject: `We received your enquiry — ${d.reference}`,
         html: layout("Thank you for contacting Meridancargo", p(`Dear ${esc(d.name)},`) + p(`Your enquiry (<b>${esc(d.reference)}</b>) has been received. Our team will respond shortly.`)),
       };
+    case "contact_reply":
+      return {
+        subject: `Response to your enquiry — ${d.reference}`,
+        html: layout(
+          `Response to your enquiry`,
+          p(`Dear ${esc(d.name)},`) +
+            p(`Our team has responded to your enquiry (${esc(d.reference)}), regarding: <b>${esc(d.subject)}</b>.`) +
+            `<div style="white-space:pre-wrap;line-height:1.7;background:#f8fafc;border-left:3px solid #f59e0b;padding:16px;margin:18px 0">${esc(d.body)}</div>` +
+            p("If you need further assistance, please reply to this email or contact our team."),
+        ),
+     };
   }
 }

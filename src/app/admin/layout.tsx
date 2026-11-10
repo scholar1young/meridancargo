@@ -8,7 +8,13 @@ import { logoutAction } from "@/app/actions/auth";
 import { AppShell, type NavSection, type NavItem } from "@/components/shell/AppShell";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: { default: "Operations Console", template: "%s | Meridian Admin" }, robots: { index: false } };
+export const metadata = {
+  title: {
+    default: "Meridancargo Operations Console",
+    template: "%s | Meridancargo Admin",
+  },
+  robots: { index: false },
+};
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const me = await requireStaff();

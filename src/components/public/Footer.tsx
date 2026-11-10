@@ -19,7 +19,7 @@ export function Footer({ contact }: { contact: { phone: string; emergencyPhone: 
       <div className="container-x grid gap-10 py-14 md:grid-cols-2 lg:grid-cols-5">
         <div className="lg:col-span-2">
           <Logo light />
-          <p className="mt-4 max-w-sm text-sm leading-relaxed">International freight forwarding, express courier, customs brokerage and warehousing — connecting businesses and people across 180+ countries since 1998.</p>
+          <p className="mt-4 max-w-sm text-sm leading-relaxed">International freight forwarding, express courier, customs brokerage and warehousing — connecting businesses and people across 180+ countries since 2000.</p>
           <div className="mt-5 space-y-1 text-sm">
             <p>📍 {contact.address}</p>
             <p>📞 {contact.phone} · 🚨 24/7 {contact.emergencyPhone}</p>

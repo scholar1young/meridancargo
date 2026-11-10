@@ -7,7 +7,13 @@ import { logoutAction } from "@/app/actions/auth";
 import { AppShell, type NavSection } from "@/components/shell/AppShell";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: { default: "Customer Portal", template: "%s | Meridian Portal" }, robots: { index: false } };
+export const metadata = {
+  title: {
+    default: "Meridancargo Customer Portal",
+    template: "%s | Meridancargo Portal",
+  },
+  robots: { index: false },
+};
 
 export default async function PortalLayout({ children }: { children: ReactNode }) {
   const me = await requireCustomer();

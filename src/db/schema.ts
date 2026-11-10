@@ -13,7 +13,7 @@ import {
   uniqueIndex,
   date,
 } from "drizzle-orm/pg-core";
-
+import { sql } from "drizzle-orm";
 const money = (name: string) => numeric(name, { precision: 14, scale: 2, mode: "number" });
 const created = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
 const updated = () => timestamp("updated_at", { withTimezone: true }).defaultNow().notNull();
@@ -152,7 +152,7 @@ export const locations = pgTable(
   "locations",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    type: varchar("type", { length: 24 }).notNull(), // office | warehouse | hub | pickup_point | service_area
+    type: varchar("type", { length: 24 }).notNull(),
     name: varchar("name", { length: 160 }).notNull(),
     region: varchar("region", { length: 60 }).notNull(),
     country: varchar("country", { length: 80 }).notNull(),
@@ -166,7 +166,17 @@ export const locations = pgTable(
     active: boolean("active").default(true).notNull(),
     createdAt: created(),
   },
-  (t) => [index("locations_country_idx").on(t.country)],
+  (t) => [
+    index("locations_country_idx").on(t.country),
+    uniqueIndex("locations_identity_unique").on(
+      sql`lower(btrim(${t.type}))`,
+      sql`lower(btrim(${t.name}))`,
+      sql`lower(btrim(${t.region}))`,
+      sql`lower(btrim(${t.country}))`,
+      sql`lower(btrim(${t.city}))`,
+      sql`lower(btrim(coalesce(${t.address}, '')))`,
+    ),
+  ],
 );
 
 /* ───────────────────────── Quotes & bookings ───────────────────────── */
@@ -566,6 +576,32 @@ export const emailOutbox = pgTable("email_outbox", {
   createdAt: created(),
 });
 
+export const contactReplies = pgTable(
+  "contact_replies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contactSubmissionId: uuid("contact_submission_id")
+      .notNull()
+      .references(() => contactSubmissions.id, { onDelete: "cascade" }),
+    staffId: uuid("staff_id")
+      .references(() => users.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    emailOutboxId: uuid("email_outbox_id")
+      .references(() => emailOutbox.id, { onDelete: "set null" }),
+    deliveryStatus: varchar("delivery_status", { length: 16 })
+      .default("pending")
+      .notNull(),
+    deliveryError: text("delivery_error"),
+    createdAt: created(),
+  },
+  (t) => [
+    index("contact_replies_submission_idx").on(
+      t.contactSubmissionId,
+      t.createdAt,
+    ),
+  ],
+);
+
 /* ───────────────────────── Audit & CMS ───────────────────────── */
 
 export const auditLogs = pgTable(
@@ -592,22 +628,40 @@ export const websiteContent = pgTable("website_content", {
   updatedAt: updated(),
 });
 
-export const faqs = pgTable("faqs", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  question: text("question").notNull(),
-  answer: text("answer").notNull(),
-  category: varchar("category", { length: 48 }).default("General").notNull(),
-  sortOrder: integer("sort_order").default(0).notNull(),
-  active: boolean("active").default(true).notNull(),
-});
+export const faqs = pgTable(
+  "faqs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    category: varchar("category", { length: 48 }).default("General").notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    active: boolean("active").default(true).notNull(),
+  },
+  (t) => [
+    uniqueIndex("faqs_question_unique").on(
+      sql`lower(btrim(${t.question}))`,
+    ),
+  ],
+);
 
-export const testimonials = pgTable("testimonials", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: varchar("name", { length: 160 }).notNull(),
-  role: varchar("role", { length: 160 }),
-  company: varchar("company", { length: 160 }),
-  quote: text("quote").notNull(),
-  rating: integer("rating").default(5).notNull(),
-  sortOrder: integer("sort_order").default(0).notNull(),
-  active: boolean("active").default(true).notNull(),
-});
+export const testimonials = pgTable(
+  "testimonials",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 160 }).notNull(),
+    role: varchar("role", { length: 160 }),
+    company: varchar("company", { length: 160 }),
+    quote: text("quote").notNull(),
+    rating: integer("rating").default(5).notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    active: boolean("active").default(true).notNull(),
+  },
+  (t) => [
+    uniqueIndex("testimonials_identity_unique").on(
+      sql`lower(btrim(${t.name}))`,
+      sql`lower(btrim(coalesce(${t.company}, '')))`,
+      sql`lower(btrim(${t.quote}))`,
+    ),
+  ],
+);

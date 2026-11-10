@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
+import { sendEmail } from "@/lib/email";
 import { z } from "zod";
 import { db } from "@/db";
-import { messageThreads, messages, supportTickets, ticketReplies, contactSubmissions, users, documents, notifications, shipments } from "@/db/schema";
+import { messageThreads, messages, supportTickets, ticketReplies, contactSubmissions, users, documents, contactReplies, notifications, shipments } from "@/db/schema";
 import { assertStaff } from "@/lib/auth/guards";
 import { getSessionUser } from "@/lib/auth/session";
 import { safe, userError, formObject, checkbox, type ActionState } from "@/lib/action";
@@ -108,6 +109,170 @@ export async function updateContactStatusAction(fd: FormData) {
   await db.update(contactSubmissions).set({ status }).where(eq(contactSubmissions.id, id));
   await audit({ actor: me, action: "contact.status_changed", entity: "contact", entityId: id, newValue: { status } });
   revalidatePath("/admin/contacts");
+}
+
+export async function staffReplyContactAction(
+  _p: ActionState,
+  fd: FormData,
+): Promise<ActionState> {
+  return safe(async () => {
+    const me = await assertStaff("support.manage");
+    const o = formObject(fd);
+
+    const contactId = z.string().uuid().parse(o.contactId);
+    const body = z.string().trim().min(1).max(5000).parse(o.body);
+
+    const [contact] = await db
+      .select()
+      .from(contactSubmissions)
+      .where(eq(contactSubmissions.id, contactId))
+      .limit(1);
+
+    if (!contact) userError("Contact submission not found.");
+
+    // Save the reply first so the staff response is never lost.
+    const [reply] = await db
+      .insert(contactReplies)
+      .values({
+        contactSubmissionId: contact.id,
+        staffId: me.id,
+        body,
+        deliveryStatus: "pending",
+      })
+      .returning();
+
+    const result = await sendEmail(contact.email, "contact_reply", {
+      name: contact.name,
+      reference: contact.reference,
+      subject: contact.subject,
+      body,
+    });
+
+    await db
+      .update(contactReplies)
+      .set({
+        emailOutboxId: result.outboxId,
+        deliveryStatus: result.ok ? "sent" : "failed",
+        deliveryError: result.ok ? null : result.error ?? "Email delivery failed.",
+      })
+      .where(eq(contactReplies.id, reply.id));
+
+    await audit({
+      actor: me,
+      action: "contact.replied",
+      entity: "contact",
+      entityId: contact.id,
+      newValue: {
+        replyId: reply.id,
+        deliveryStatus: result.ok ? "sent" : "failed",
+      },
+    });
+
+    revalidatePath("/admin/contacts");
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.status === "logged"
+          ? "Reply saved, but Resend is not configured. No email was sent."
+          : "Reply saved, but email delivery failed. You can retry it from the inbox.",
+      };
+    }
+
+    return {
+      ok: true,
+      message: `Reply emailed to ${contact.email}.`,
+    };
+  });
+}
+
+export async function retryContactReplyAction(
+  _p: ActionState,
+  fd: FormData,
+): Promise<ActionState> {
+  return safe(async () => {
+    const me = await assertStaff("support.manage");
+    const o = formObject(fd);
+    const replyId = z.string().uuid().parse(o.replyId);
+
+    const [reply] = await db
+      .select()
+      .from(contactReplies)
+      .where(eq(contactReplies.id, replyId))
+      .limit(1);
+
+    if (!reply) userError("Reply not found.");
+    if (reply.deliveryStatus !== "failed") {
+      userError("Only failed replies can be retried.");
+    }
+
+    const [contact] = await db
+      .select()
+      .from(contactSubmissions)
+      .where(eq(contactSubmissions.id, reply.contactSubmissionId))
+      .limit(1);
+
+    if (!contact) userError("Contact submission not found.");
+
+    // Claim the failed reply so two staff actions cannot retry it simultaneously.
+    const [claimed] = await db
+      .update(contactReplies)
+      .set({ deliveryStatus: "pending", deliveryError: null })
+      .where(
+        and(
+          eq(contactReplies.id, replyId),
+          eq(contactReplies.deliveryStatus, "failed"),
+        ),
+      )
+      .returning();
+
+    if (!claimed) {
+      userError("This reply is already being processed or has already been sent.");
+    }
+
+    const result = await sendEmail(contact.email, "contact_reply", {
+      name: contact.name,
+      reference: contact.reference,
+      subject: contact.subject,
+      body: reply.body,
+    });
+
+    await db
+      .update(contactReplies)
+      .set({
+        emailOutboxId: result.outboxId,
+        deliveryStatus: result.ok ? "sent" : "failed",
+        deliveryError: result.ok ? null : result.error ?? "Email delivery failed.",
+      })
+      .where(eq(contactReplies.id, replyId));
+
+    await audit({
+      actor: me,
+      action: "contact.reply_retried",
+      entity: "contact",
+      entityId: contact.id,
+      newValue: {
+        replyId,
+        deliveryStatus: result.ok ? "sent" : "failed",
+      },
+    });
+
+    revalidatePath("/admin/contacts");
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.status === "logged"
+          ? "Resend is not configured. The email was not sent."
+          : "The retry failed. You can try again later.",
+      };
+    }
+
+    return {
+      ok: true,
+      message: `Reply emailed to ${contact.email}.`,
+    };
+  });
 }
 
 export async function markStaffNotificationsReadAction() {

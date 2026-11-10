@@ -8,7 +8,7 @@ export default async function AboutPage() {
   const [company, home] = await Promise.all([getContent("company"), getContent("home")]);
   return (
     <>
-      <PageHero eyebrow="About Meridancargo" title="Connecting the world's trade since 1998" text={company.mission} image="/images/ocean.jpg" />
+      <PageHero eyebrow="About Meridancargo" title="Connecting the world's trade since 2000" text={company.mission} image="/images/ocean.jpg" />
       <section className="py-16">
         <div className="container-x grid gap-12 lg:grid-cols-2">
           <div>

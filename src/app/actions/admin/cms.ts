@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { locations, services, rates, faqs, testimonials, websiteContent } from "@/db/schema";
@@ -18,6 +18,25 @@ export async function saveLocationAction(_p: ActionState, fd: FormData): Promise
     const o = formObject(fd);
     const d = z.object({ type: z.enum(["office", "warehouse", "hub", "pickup_point", "service_area"]), name: z.string().trim().min(2).max(160), region: z.string().trim().min(2).max(60), country: z.string().trim().min(2).max(80), city: z.string().trim().min(1).max(80), address: z.string().max(300).optional(), phone: z.string().max(50).optional(), email: z.string().max(160).optional(), hours: z.string().max(160).optional() }).parse(o);
     const values = { ...d, address: d.address || null, phone: d.phone || null, email: d.email || null, hours: d.hours || null, active: checkbox(fd, "active"), deliveryArea: checkbox(fd, "deliveryArea") };
+    const [duplicate] = await db
+      .select({ id: locations.id })
+      .from(locations)
+      .where(
+        and(
+          sql`lower(btrim(${locations.type})) = ${d.type.trim().toLowerCase()}`,
+          sql`lower(btrim(${locations.name})) = ${d.name.trim().toLowerCase()}`,
+          sql`lower(btrim(${locations.region})) = ${d.region.trim().toLowerCase()}`,
+          sql`lower(btrim(${locations.country})) = ${d.country.trim().toLowerCase()}`,
+          sql`lower(btrim(${locations.city})) = ${d.city.trim().toLowerCase()}`,
+          sql`lower(btrim(coalesce(${locations.address}, ''))) = ${(d.address ?? "").trim().toLowerCase()}`,
+          o.id ? sql`${locations.id} <> ${o.id}` : undefined,
+        ),
+      )
+      .limit(1);
+
+    if (duplicate) {
+      userError("A location with the same type, name, region, country, city and address already exists.");
+    }
     if (o.id) await db.update(locations).set(values).where(eq(locations.id, o.id));
     else await db.insert(locations).values(values);
     await audit({ actor: me, action: o.id ? "location.updated" : "location.created", entity: "location", entityId: o.id, newValue: values });
@@ -75,6 +94,20 @@ export async function saveFaqAction(_p: ActionState, fd: FormData): Promise<Acti
     const o = formObject(fd);
     const d = z.object({ question: z.string().trim().min(5).max(500), answer: z.string().trim().min(5).max(5000), category: z.string().trim().min(2).max(48), sortOrder: z.coerce.number().int().default(0) }).parse(o);
     const values = { ...d, active: checkbox(fd, "active") };
+    const [duplicate] = await db
+      .select({ id: faqs.id })
+      .from(faqs)
+      .where(
+        and(
+          sql`lower(btrim(${faqs.question})) = ${d.question.trim().toLowerCase()}`,
+          o.id ? sql`${faqs.id} <> ${o.id}` : undefined,
+        ),
+      )
+      .limit(1);
+
+    if (duplicate) {
+      userError("An FAQ with this question already exists.");
+    }
     if (o.id) await db.update(faqs).set(values).where(eq(faqs.id, o.id));
     else await db.insert(faqs).values(values);
     await audit({ actor: me, action: o.id ? "faq.updated" : "faq.created", entity: "faq", entityId: o.id });
@@ -89,6 +122,22 @@ export async function saveTestimonialAction(_p: ActionState, fd: FormData): Prom
     const o = formObject(fd);
     const d = z.object({ name: z.string().trim().min(2).max(160), role: z.string().max(160).optional(), company: z.string().max(160).optional(), quote: z.string().trim().min(10).max(2000), rating: z.coerce.number().int().min(1).max(5).default(5), sortOrder: z.coerce.number().int().default(0) }).parse(o);
     const values = { ...d, role: d.role || null, company: d.company || null, active: checkbox(fd, "active") };
+    const [duplicate] = await db
+      .select({ id: testimonials.id })
+      .from(testimonials)
+      .where(
+        and(
+          sql`lower(btrim(${testimonials.name})) = ${d.name.trim().toLowerCase()}`,
+          sql`lower(btrim(coalesce(${testimonials.company}, ''))) = ${(d.company ?? "").trim().toLowerCase()}`,
+          sql`lower(btrim(${testimonials.quote})) = ${d.quote.trim().toLowerCase()}`,
+          o.id ? sql`${testimonials.id} <> ${o.id}` : undefined,
+        ),
+      )
+      .limit(1);
+
+    if (duplicate) {
+      userError("This testimonial already exists.");
+    }
     if (o.id) await db.update(testimonials).set(values).where(eq(testimonials.id, o.id));
     else await db.insert(testimonials).values(values);
     await audit({ actor: me, action: o.id ? "testimonial.updated" : "testimonial.created", entity: "testimonial", entityId: o.id });

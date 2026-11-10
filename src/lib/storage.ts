@@ -5,7 +5,7 @@ import path from "node:path";
 import { randomToken } from "./auth/password";
 
 /**
- * Private server-side storage for Meridian Cargo documents.
+  * Private server-side storage for Meridancargo documents.
  * Access to documents is controlled by the application's authorised routes.
  * Never expose the service-role key to browser code.
  */

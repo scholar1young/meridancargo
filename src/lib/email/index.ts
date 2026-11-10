@@ -4,15 +4,17 @@ import { db } from "@/db";
 import { emailOutbox } from "@/db/schema";
 import { renderTemplate, type EmailTemplate } from "./templates";
 
-/**
- * Email provider abstraction. Every email is written to the outbox table (visible in Admin → Notifications).
- * If RESEND_API_KEY is configured it is delivered via Resend; otherwise it is logged (development mode).
- * Adding another provider (SES, Postmark, SMTP) only requires a new EmailProvider implementation.
- */
 interface EmailProvider {
   name: string;
   send(msg: { to: string; subject: string; html: string }): Promise<void>;
 }
+
+export type EmailResult = {
+  ok: boolean;
+  status: "sent" | "logged" | "failed";
+  outboxId: string | null;
+  error?: string;
+};
 
 const logProvider: EmailProvider = {
   name: "log",
@@ -26,10 +28,23 @@ const resendProvider: EmailProvider = {
   async send(msg) {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: process.env.EMAIL_FROM || "Meridan Cargo <no-reply@meridancargo.online>", to: msg.to, subject: msg.subject, html: msg.html }),
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from:
+          process.env.EMAIL_FROM ||
+          "Meridancargo <no-reply@meridancargo.online>",
+        to: msg.to,
+        subject: msg.subject,
+        html: msg.html,
+      }),
     });
-    if (!res.ok) throw new Error(`Resend error ${res.status}: ${await res.text()}`);
+
+    if (!res.ok) {
+      throw new Error(`Resend error ${res.status}: ${await res.text()}`);
+    }
   },
 };
 
@@ -37,18 +52,83 @@ function provider(): EmailProvider {
   return process.env.RESEND_API_KEY ? resendProvider : logProvider;
 }
 
-export async function sendEmail(to: string, template: EmailTemplate, data: Record<string, string | number | null | undefined>) {
-  const { subject, html } = renderTemplate(template, data);
-  const p = provider();
+export async function sendEmail(
+  to: string,
+  template: EmailTemplate,
+  data: Record<string, string | number | null | undefined>,
+): Promise<EmailResult> {
   try {
-    const [row] = await db.insert(emailOutbox).values({ toEmail: to, template, subject, html, provider: p.name, status: "queued" }).returning({ id: emailOutbox.id });
+    const { subject, html } = renderTemplate(template, data);
+    const p = provider();
+
+    const [row] = await db
+      .insert(emailOutbox)
+      .values({
+        toEmail: to,
+        template,
+        subject,
+        html,
+        provider: p.name,
+        status: "queued",
+      })
+      .returning({ id: emailOutbox.id });
+
     try {
       await p.send({ to, subject, html });
-      await db.update(emailOutbox).set({ status: p.name === "log" ? "logged" : "sent", sentAt: new Date() }).where(eq(emailOutbox.id, row.id));
-    } catch (e) {
-      await db.update(emailOutbox).set({ status: "failed", error: String(e).slice(0, 1000) }).where(eq(emailOutbox.id, row.id));
+    } catch (error) {
+      const message = String(error).slice(0, 1000);
+
+      await db
+        .update(emailOutbox)
+        .set({ status: "failed", error: message })
+        .where(eq(emailOutbox.id, row.id));
+
+      return {
+        ok: false,
+        status: "failed",
+        outboxId: row.id,
+        error: message,
+      };
     }
-  } catch (e) {
-    console.error("[email] failed", e);
+
+    if (p.name === "log") {
+      await db
+        .update(emailOutbox)
+        .set({ status: "logged" })
+        .where(eq(emailOutbox.id, row.id));
+
+      return {
+        ok: false,
+        status: "logged",
+        outboxId: row.id,
+        error: "Resend is not configured. Email was logged, not delivered.",
+      };
+    }
+
+    try {
+      await db
+        .update(emailOutbox)
+        .set({ status: "sent", sentAt: new Date() })
+        .where(eq(emailOutbox.id, row.id));
+    } catch (error) {
+      // The provider accepted the email; don't report it as undelivered
+      // merely because the outbox status update failed.
+      console.error("[email] sent but outbox update failed", error);
+    }
+
+    return {
+      ok: true,
+      status: "sent",
+      outboxId: row.id,
+    };
+  } catch (error) {
+    console.error("[email] failed", error);
+
+    return {
+      ok: false,
+      status: "failed",
+      outboxId: null,
+      error: String(error).slice(0, 1000),
+    };
   }
 }
