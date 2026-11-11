@@ -88,7 +88,7 @@ export async function POST(request: Request) {
     const email = result.data;
     const recipients = email.to ?? [];
 const inboundDomain = (
-  process.env.RESEND_INBOUND_DOMAIN || "inbound.meridiancargo.online"
+  process.env.RESEND_INBOUND_DOMAIN || "inbound.meridancargo.online"
 )
   .trim()
   .toLowerCase()
