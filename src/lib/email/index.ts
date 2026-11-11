@@ -6,7 +6,12 @@ import { renderTemplate, type EmailTemplate } from "./templates";
 
 interface EmailProvider {
   name: string;
-  send(msg: { to: string; subject: string; html: string }): Promise<void>;
+  send(msg: {
+    to: string;
+    subject: string;
+    html: string;
+    replyTo?: string;
+  }): Promise<void>;
 }
 
 export type EmailResult = {
@@ -39,6 +44,7 @@ const resendProvider: EmailProvider = {
         to: msg.to,
         subject: msg.subject,
         html: msg.html,
+        ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
       }),
     });
 
@@ -56,6 +62,7 @@ export async function sendEmail(
   to: string,
   template: EmailTemplate,
   data: Record<string, string | number | null | undefined>,
+  options: { replyTo?: string } = {},
 ): Promise<EmailResult> {
   try {
     const { subject, html } = renderTemplate(template, data);
@@ -74,7 +81,7 @@ export async function sendEmail(
       .returning({ id: emailOutbox.id });
 
     try {
-      await p.send({ to, subject, html });
+      await p.send({ to, subject, html, replyTo: options.replyTo });
     } catch (error) {
       const message = String(error).slice(0, 1000);
 
@@ -111,8 +118,6 @@ export async function sendEmail(
         .set({ status: "sent", sentAt: new Date() })
         .where(eq(emailOutbox.id, row.id));
     } catch (error) {
-      // The provider accepted the email; don't report it as undelivered
-      // merely because the outbox status update failed.
       console.error("[email] sent but outbox update failed", error);
     }
 

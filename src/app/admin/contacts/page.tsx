@@ -36,19 +36,19 @@ export default async function AdminContacts({
 
   const replies = list.length
     ? await db
-        .select({
-          reply: contactReplies,
-          staffName: users.name,
-        })
-        .from(contactReplies)
-        .leftJoin(users, eq(users.id, contactReplies.staffId))
-        .where(
-          inArray(
-            contactReplies.contactSubmissionId,
-            list.map((c) => c.id),
-          ),
-        )
-        .orderBy(asc(contactReplies.createdAt))
+      .select({
+        reply: contactReplies,
+        staffName: users.name,
+      })
+      .from(contactReplies)
+      .leftJoin(users, eq(users.id, contactReplies.staffId))
+      .where(
+        inArray(
+          contactReplies.contactSubmissionId,
+          list.map((c) => c.id),
+        ),
+      )
+      .orderBy(asc(contactReplies.createdAt))
     : [];
 
   const repliesByContact = new Map<
@@ -75,11 +75,10 @@ export default async function AdminContacts({
           <Link
             key={s}
             href={`/admin/contacts${s ? `?type=${s}` : ""}`}
-            className={`rounded-full px-3 py-1 ${
-              type === s
-                ? "bg-navy-900 text-white"
-                : "bg-white ring-1 ring-slate-200"
-            }`}
+            className={`rounded-full px-3 py-1 ${type === s
+              ? "bg-navy-900 text-white"
+              : "bg-white ring-1 ring-slate-200"
+              }`}
           >
             {s ? humanize(s) : "All"}
           </Link>
@@ -138,9 +137,16 @@ export default async function AdminContacts({
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs text-slate-500">
-                            {staffName ?? "Staff"} ·{" "}
+                            {reply.direction === "inbound"
+                              ? `Customer (${reply.senderEmail ?? "unknown sender"})`
+                              : staffName ?? "Staff"}
+                            {" · "}
                             {fmtDateTime(reply.createdAt)}
                           </p>
+
+                          {reply.direction === "outbound" && (
+                            <StatusBadge status={reply.deliveryStatus} />
+                          )}
 
                           <StatusBadge status={reply.deliveryStatus} />
                         </div>
@@ -149,28 +155,29 @@ export default async function AdminContacts({
                           {reply.body}
                         </p>
 
-                        {reply.deliveryStatus === "failed" && (
-                          <div className="mt-3 border-t border-slate-200 pt-3">
-                            <p className="text-xs text-red-600">
-                              {reply.deliveryError ??
-                                "Email delivery failed."}
-                            </p>
+                        {reply.direction === "outbound" &&
+                          reply.deliveryStatus === "failed" && (
+                            <div className="mt-3 border-t border-slate-200 pt-3">
+                              <p className="text-xs text-red-600">
+                                {reply.deliveryError ??
+                                  "Email delivery failed."}
+                              </p>
 
-                            <ActionForm
-                              action={retryContactReplyAction}
-                              className="mt-2"
-                            >
-                              <input
-                                type="hidden"
-                                name="replyId"
-                                value={reply.id}
-                              />
-                              <SubmitButton className="btn-outline btn-sm">
-                                Retry email
-                              </SubmitButton>
-                            </ActionForm>
-                          </div>
-                        )}
+                              <ActionForm
+                                action={retryContactReplyAction}
+                                className="mt-2"
+                              >
+                                <input
+                                  type="hidden"
+                                  name="replyId"
+                                  value={reply.id}
+                                />
+                                <SubmitButton className="btn-outline btn-sm">
+                                  Retry email
+                                </SubmitButton>
+                              </ActionForm>
+                            </div>
+                          )}
                       </div>
                     ))}
                   </div>

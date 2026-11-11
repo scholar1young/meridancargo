@@ -10,7 +10,11 @@ type NotifyInput = {
   title: string;
   body?: string;
   link?: string;
-  email?: { template: EmailTemplate; data: Record<string, string | number | null | undefined> };
+  email?: {
+  template: EmailTemplate;
+  data: Record<string, string | number | null | undefined>;
+  replyTo?: string;
+};
 };
 
 /** In-app notification + optional email to a specific user. */
@@ -19,7 +23,11 @@ export async function notifyUser(userId: string, n: NotifyInput) {
     await db.insert(notifications).values({ userId, type: n.type, title: n.title, body: n.body, link: n.link });
     if (n.email) {
       const [u] = await db.select({ email: users.email, status: users.status }).from(users).where(eq(users.id, userId));
-      if (u && u.status === "active") await sendEmail(u.email, n.email.template, n.email.data);
+      if (u && u.status === "active") {
+  await sendEmail(u.email, n.email.template, n.email.data, {
+    replyTo: n.email.replyTo,
+  });
+}
     }
   } catch (e) {
     console.error("[notify] failed", e);

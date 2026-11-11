@@ -593,6 +593,8 @@ export const contactReplies = pgTable(
       .notNull(),
     deliveryError: text("delivery_error"),
     createdAt: created(),
+    direction: varchar("direction", { length: 12 }).default("outbound").notNull(),
+    senderEmail: varchar("sender_email", { length: 255 }),
   },
   (t) => [
     index("contact_replies_submission_idx").on(
@@ -601,6 +603,28 @@ export const contactReplies = pgTable(
     ),
   ],
 );
+
+
+export const emailReplyRoutes = pgTable(
+  "email_reply_routes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+    targetType: varchar("target_type", { length: 16 }).notNull(), // thread | ticket | contact
+    targetId: uuid("target_id").notNull(),
+    expectedFrom: varchar("expected_from", { length: 255 }).notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    index("email_reply_routes_target_idx").on(t.targetType, t.targetId),
+  ],
+);
+
+export const inboundEmailEvents = pgTable("inbound_email_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  resendEmailId: varchar("resend_email_id", { length: 255 }).notNull().unique(),
+  receivedAt: created(),
+});
 
 /* ───────────────────────── Audit & CMS ───────────────────────── */
 

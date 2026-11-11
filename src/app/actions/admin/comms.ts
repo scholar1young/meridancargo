@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
-import { sendEmail } from "@/lib/email";
+import { sendEmail } from "@/lib/email/index";
+import { createEmailReplyAddress } from "@/lib/email/replies";
 import { z } from "zod";
 import { db } from "@/db";
 import { messageThreads, messages, supportTickets, ticketReplies, contactSubmissions, users, documents, contactReplies, notifications, shipments } from "@/db/schema";
@@ -32,7 +33,30 @@ export async function staffReplyThreadAction(_p: ActionState, fd: FormData): Pro
     }
     await db.insert(messages).values({ threadId: th.id, senderId: me.id, fromStaff: true, body, attachmentId });
     await db.update(messageThreads).set({ lastMessageAt: new Date(), status: o.close ? "closed" : "open" }).where(eq(messageThreads.id, th.id));
-    await notifyUser(th.customerId, { type: "message_received", title: `New message: ${th.subject}`, body: body.slice(0, 140), link: `/portal/messages/${th.id}`, email: { template: "support_message", data: { subject: th.subject, preview: body.slice(0, 280), url: `${appUrl()}/portal/messages/${th.id}` } } });
+    const [customer] = await db
+  .select({ email: users.email })
+  .from(users)
+  .where(eq(users.id, th.customerId));
+
+const replyTo = customer
+  ? await createEmailReplyAddress("thread", th.id, customer.email)
+  : undefined;
+
+await notifyUser(th.customerId, {
+  type: "message_received",
+  title: `New message: ${th.subject}`,
+  body: body.slice(0, 140),
+  link: `/portal/messages/${th.id}`,
+  email: {
+    template: "support_message",
+    data: {
+      subject: th.subject,
+      preview: body.slice(0, 280),
+      url: `${appUrl()}/portal/messages/${th.id}`,
+    },
+    replyTo,
+  },
+});
     revalidatePath(`/admin/messages/${th.id}`);
     return { ok: true };
   });
@@ -55,7 +79,26 @@ export async function staffStartThreadAction(_p: ActionState, fd: FormData): Pro
     const body = z.string().trim().min(1).max(5000).parse(o.body);
     const [th] = await db.insert(messageThreads).values({ customerId: c.id, shipmentId, subject }).returning();
     await db.insert(messages).values({ threadId: th.id, senderId: me.id, fromStaff: true, body });
-    await notifyUser(c.id, { type: "message_received", title: `New message: ${subject}`, link: `/portal/messages/${th.id}`, email: { template: "support_message", data: { subject, preview: body.slice(0, 280), url: `${appUrl()}/portal/messages/${th.id}` } } });
+    const replyTo = await createEmailReplyAddress(
+  "thread",
+  th.id,
+  c.email,
+);
+
+await notifyUser(c.id, {
+  type: "message_received",
+  title: `New message: ${subject}`,
+  link: `/portal/messages/${th.id}`,
+  email: {
+    template: "support_message",
+    data: {
+      subject,
+      preview: body.slice(0, 280),
+      url: `${appUrl()}/portal/messages/${th.id}`,
+    },
+    replyTo,
+  },
+});
     id = th.id;
     return { ok: true };
   });
@@ -94,8 +137,30 @@ export async function staffReplyTicketAction(_p: ActionState, fd: FormData): Pro
     const isInternal = checkbox(fd, "internal");
     await db.insert(ticketReplies).values({ ticketId: t.id, authorId: me.id, fromStaff: true, body, isInternal });
     if (!isInternal) {
+      const [customer] = await db
+  .select({ email: users.email })
+  .from(users)
+  .where(eq(users.id, t.customerId));
+
+const replyTo = customer
+  ? await createEmailReplyAddress("ticket", t.id, customer.email)
+  : undefined;
       await db.update(supportTickets).set({ status: t.status === "open" ? "waiting_customer" : t.status, assignedToId: t.assignedToId ?? me.id, updatedAt: new Date() }).where(eq(supportTickets.id, t.id));
-      await notifyUser(t.customerId, { type: "ticket_reply", title: `Reply on ticket ${t.reference}`, body: body.slice(0, 140), link: `/portal/support/${t.id}`, email: { template: "support_message", data: { subject: `${t.reference}: ${t.subject}`, preview: body.slice(0, 280), url: `${appUrl()}/portal/support/${t.id}` } } });
+      await notifyUser(t.customerId, {
+  type: "ticket_reply",
+  title: `Reply on ticket ${t.reference}`,
+  body: body.slice(0, 140),
+  link: `/portal/support/${t.id}`,
+  email: {
+    template: "support_message",
+    data: {
+      subject: `${t.reference}: ${t.subject}`,
+      preview: body.slice(0, 280),
+      url: `${appUrl()}/portal/support/${t.id}`,
+    },
+    replyTo,
+  },
+});
     }
     revalidatePath(`/admin/tickets/${t.id}`);
     return { ok: true, message: isInternal ? "Internal note added." : "Reply sent." };
@@ -141,12 +206,23 @@ export async function staffReplyContactAction(
       })
       .returning();
 
-    const result = await sendEmail(contact.email, "contact_reply", {
-      name: contact.name,
-      reference: contact.reference,
-      subject: contact.subject,
-      body,
-    });
+    const replyTo = await createEmailReplyAddress(
+  "contact",
+  contact.id,
+  contact.email,
+);
+
+const result = await sendEmail(
+  contact.email,
+  "contact_reply",
+  {
+    name: contact.name,
+    reference: contact.reference,
+    subject: contact.subject,
+    body,
+  },
+  { replyTo },
+);
 
     await db
       .update(contactReplies)
@@ -230,12 +306,23 @@ export async function retryContactReplyAction(
       userError("This reply is already being processed or has already been sent.");
     }
 
-    const result = await sendEmail(contact.email, "contact_reply", {
-      name: contact.name,
-      reference: contact.reference,
-      subject: contact.subject,
-      body: reply.body,
-    });
+    const replyTo = await createEmailReplyAddress(
+  "contact",
+  contact.id,
+  contact.email,
+);
+
+const result = await sendEmail(
+  contact.email,
+  "contact_reply",
+  {
+    name: contact.name,
+    reference: contact.reference,
+    subject: contact.subject,
+    body: reply.body,
+  },
+  { replyTo },
+);
 
     await db
       .update(contactReplies)
