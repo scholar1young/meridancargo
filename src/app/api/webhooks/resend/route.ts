@@ -52,16 +52,20 @@ export async function POST(request: Request) {
 
   try {
     const rawBody = await request.text();
-
+    console.log("[resend webhook] Signature headers present:", {
+      id: !!request.headers.get("svix-id"),
+      timestamp: !!request.headers.get("svix-timestamp"),
+      signature: !!request.headers.get("svix-signature"),
+    });
     event = resend.webhooks.verify({
-  payload: rawBody,
-  headers: {
-    id: request.headers.get("svix-id") ?? "",
-    timestamp: request.headers.get("svix-timestamp") ?? "",
-    signature: request.headers.get("svix-signature") ?? "",
-  },
-  webhookSecret: secret,
-})as unknown as typeof event;
+      payload: rawBody,
+      headers: {
+        id: request.headers.get("svix-id") ?? "",
+        timestamp: request.headers.get("svix-timestamp") ?? "",
+        signature: request.headers.get("svix-signature") ?? "",
+      },
+      webhookSecret: secret,
+    }) as unknown as typeof event;
   } catch (error) {
     console.error("[resend webhook] Signature verification failed:", error);
     return Response.json({ error: "Invalid webhook signature." }, { status: 400 });
@@ -87,19 +91,19 @@ export async function POST(request: Request) {
 
     const email = result.data;
     const recipients = email.to ?? [];
-const inboundDomain = (
-  process.env.RESEND_INBOUND_DOMAIN || "inbound.meridancargo.online"
-)
-  .trim()
-  .toLowerCase()
-  .replace(/^@/, "");
+    const inboundDomain = (
+      process.env.RESEND_INBOUND_DOMAIN || "inbound.meridancargo.online"
+    )
+      .trim()
+      .toLowerCase()
+      .replace(/^@/, "");
 
-const replyAddress = recipients.find((address) =>
-  new RegExp(
-    `reply\\+[A-Za-z0-9_-]+@${inboundDomain.replace(/\./g, "\\.")}`,
-    "i",
-  ).test(address),
-);
+    const replyAddress = recipients.find((address) =>
+      new RegExp(
+        `reply\\+[A-Za-z0-9_-]+@${inboundDomain.replace(/\./g, "\\.")}`,
+        "i",
+      ).test(address),
+    );
 
     if (!replyAddress) {
       return Response.json({ received: true, ignored: true });

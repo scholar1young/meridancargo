@@ -166,7 +166,7 @@ const [home, svc, tms, fq] = await Promise.all([
       <section className="bg-navy-900 py-16 text-white md:py-20">
         <div className="container-x">
           <p className="eyebrow text-brand">How it works</p>
-          <h2 className="mt-2 text-3xl font-bold">Shipping with Meridian in five steps</h2>
+          <h2 className="mt-2 text-3xl font-bold">Shipping with Meridan in five steps</h2>
           <ol className="mt-10 grid gap-6 md:grid-cols-5">
             {[
               ["Request a quote", "Tell us what, where and when — online in minutes."],
