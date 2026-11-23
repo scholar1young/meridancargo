@@ -52,11 +52,7 @@ export async function POST(request: Request) {
 
   try {
     const rawBody = await request.text();
-    console.log("[resend webhook] Signature headers present:", {
-      id: !!request.headers.get("svix-id"),
-      timestamp: !!request.headers.get("svix-timestamp"),
-      signature: !!request.headers.get("svix-signature"),
-    });
+    
     event = resend.webhooks.verify({
       payload: rawBody,
       headers: {
